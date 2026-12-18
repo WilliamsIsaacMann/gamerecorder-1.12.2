@@ -48,7 +48,7 @@ public final class RecorderConfig {
         encoder = config.getString("encoder", "video", "auto",
                 "auto, libx264, h264_videotoolbox, h264_nvenc or h264_qsv");
         recordMode = config.getString("recordMode", "video", "events",
-                "events = ReplayMod-style .mcpr packet recording, screen = MP4 screen capture with audio");
+                "events = ReplayMod-style .mcpr packet recording, screen = MP4 screen capture with audio, both = MP4 + replay at the same time");
         audioDevice = config.getString("audioDevice", "audio", "auto",
                 "auto = first loopback device, none = no audio, or a device name substring");
         chatFilter = config.getString("chatFilter", "video", "player",

@@ -41,8 +41,8 @@ public final class ReplayRecorder {
      * @param manager the client NetworkManager - must be passed before the world
      *                is joined so the replay starts with the Join Game packet
      */
-    public static ReplayRecorder start(Minecraft minecraft, NetworkManager manager)
-            throws IOException {
+    public static ReplayRecorder start(Minecraft minecraft, NetworkManager manager,
+                                       boolean withAudio) throws IOException {
         if (manager == null || manager.channel() == null || !manager.channel().isOpen()) {
             throw new IOException("No open connection");
         }
@@ -59,7 +59,8 @@ public final class ReplayRecorder {
         String name = file.getName();
         name = name.substring(0, name.length() - ".mcpr".length());
         File audioFile = new File(dir, name + ".wav");
-        AudioCapture audio = AudioCapture.tryStart(audioFile, RecorderConfig.audioDevice);
+        AudioCapture audio = withAudio
+                ? AudioCapture.tryStart(audioFile, RecorderConfig.audioDevice) : null;
 
         boolean singleplayer = manager.isLocalChannel();
         String serverName;

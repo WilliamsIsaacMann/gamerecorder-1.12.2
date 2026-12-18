@@ -12,6 +12,8 @@ when you stop. Recordings can be listed, exported and deleted from the in-game G
     Game audio is recorded alongside it as a `.wav` sidecar and can be muxed into the
     rendered video with one button.
   - **Screen**: captures the rendered frames to MP4 at 720p60 with game audio.
+  - **Both**: records the MP4 with audio AND the event replay at the same time -
+    one Stop saves the ready MP4 and keeps the `.mcpr` for re-rendering.
 - Record / stop from a GUI (F9) or with F10
 - Auto-record: in screen mode the recording starts by itself when you join a world
   (toggle in Settings) and is saved automatically when you stop or leave
@@ -108,6 +110,9 @@ The jar lands in `build/libs/gamerecorder-1.0.0.jar`.
   replay. After rendering it, put the rendered MP4 next to the `.mcpr` with the same base
   name and press **Mux Audio** in the Recordings screen to get the final MP4 with sound.
 - **Screen**: the original mode - live 720p60 capture with game audio straight to MP4.
+- **Both**: screen + events simultaneously. The MP4 is muxed with the game audio on
+  Stop (one click) and the matching `.mcpr` is kept next to it for later re-rendering.
+  In this mode the replay does not record a second audio sidecar (the MP4 already has it).
 
 ## Quick test (5 minutes)
 
@@ -132,7 +137,8 @@ BlackHole / enable Stereo Mix to get game audio.
 | video.fps | 60 | CFR frame rate |
 | video.bitrateKbps | 8000 | Bitrate for hardware encoders |
 | video.encoder | auto | auto / libx264 / h264_videotoolbox / h264_nvenc / h264_qsv |
-| video.recordMode | events | events (.mcpr replay) / screen (MP4 + audio) |
+| video.recordMode | events | events (.mcpr replay) / screen (MP4 + audio) / both |
+| video.autoRecord | true | screen mode: start recording on world join |
 | audio.audioDevice | auto | auto / none / device name substring |
 | video.chatFilter | player | all / player / mine / none (chat shown in recordings) |
 | advanced.ffmpegPath | ffmpeg | ffmpeg executable |
@@ -152,6 +158,9 @@ BlackHole / enable Stereo Mix to get game audio.
 
 ## Limitations
 
+- Automatic in-mod rendering of a `.mcpr` to MP4 is NOT implemented - that needs a
+  replay playback engine (ReplayMod-scale). Use the screen mode for a direct MP4, or
+  render the replay with ReplayMod and press Mux Audio.
 - Event recordings (`.mcpr`) need ReplayMod for playback/rendering. The `.mcpr` itself has
   no audio - the game audio is a separate `.wav` sidecar, muxed after rendering.
 - Event capture starts at connection time; starting it mid-world is impossible because the

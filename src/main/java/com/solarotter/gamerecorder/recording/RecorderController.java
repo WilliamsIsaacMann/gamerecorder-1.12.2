@@ -102,10 +102,9 @@ public final class RecorderController {
     }
 
     public void start() {
-        if (state != State.IDLE) {
+        if (state == State.FINALIZING || session != null) {
             return;
         }
-        autoRecordArmed = false;
         if ("events".equalsIgnoreCase(RecorderConfig.recordMode)) {
             Minecraft minecraft = Minecraft.getMinecraft();
             if (minecraft.getConnection() == null || minecraft.world == null) {
@@ -116,12 +115,27 @@ public final class RecorderController {
             }
             return;
         }
+        autoRecordArmed = false;
+        beginScreenRecording();
+    }
+
+    private void beginScreenRecording() {
         state = State.STARTING;
         audioWarningShown = false;
         final Minecraft minecraft = Minecraft.getMinecraft();
         Thread thread = new Thread(() -> {
             try {
                 RecordingSession started = RecordingSession.start(minecraft);
+                if (state != State.STARTING) {
+                    // Stop was pressed while the encoder was starting - finalize
+                    // instead of resurrecting the session.
+                    try {
+                        started.finish();
+                    } catch (Throwable t) {
+                        t.printStackTrace();
+                    }
+                    return;
+                }
                 session = started;
                 recordingStartNanos = System.nanoTime();
                 recordingStopNanos = 0L;
@@ -131,7 +145,7 @@ public final class RecorderController {
                         + started.getAudioDescription());
             } catch (Throwable t) {
                 session = null;
-                state = State.IDLE;
+                state = replayRecorder != null ? State.RECORDING : State.IDLE;
                 lastStatus = "Could not start: " + t.getMessage();
                 message("Could not start recording: " + t.getMessage());
                 t.printStackTrace();
@@ -145,30 +159,31 @@ public final class RecorderController {
     /** Starts the packet capture on connect, before the world join packets arrive. */
     public void onConnected(NetworkManager manager) {
         autoRecordArmed = RecorderConfig.autoRecord;
-        if (!"events".equalsIgnoreCase(RecorderConfig.recordMode)) {
+        String mode = RecorderConfig.recordMode;
+        if (!"events".equalsIgnoreCase(mode) && !"both".equalsIgnoreCase(mode)) {
             return;
         }
-        if (replayRecorder != null || state != State.IDLE) {
+        if (replayRecorder != null || state == State.FINALIZING) {
             return;
         }
-        startEventRecording(manager);
+        startEventRecording(manager, !"both".equalsIgnoreCase(mode));
     }
 
-    private void startEventRecording(NetworkManager manager) {
+    private void startEventRecording(NetworkManager manager, boolean withAudio) {
         state = State.STARTING;
         Minecraft minecraft = Minecraft.getMinecraft();
         try {
-            ReplayRecorder recorder = ReplayRecorder.start(minecraft, manager);
+            ReplayRecorder recorder = ReplayRecorder.start(minecraft, manager, withAudio);
             replayRecorder = recorder;
             recordingStartNanos = System.nanoTime();
             recordingStopNanos = 0L;
             state = State.RECORDING;
             message("Recording in-game events to " + recorder.getFile().getName()
-                    + (recorder.hasAudio() ? " (+ audio sidecar)" : "")
+                    + (withAudio && recorder.hasAudio() ? " (+ audio sidecar)" : "")
                     + ". Play/render it with ReplayMod.");
         } catch (Throwable t) {
             replayRecorder = null;
-            state = State.IDLE;
+            state = session != null ? State.RECORDING : State.IDLE;
             lastStatus = "Could not start: " + t.getMessage();
             message("Could not start event recording: " + t.getMessage());
             t.printStackTrace();
@@ -177,55 +192,48 @@ public final class RecorderController {
 
     public void stop() {
         final ReplayRecorder replay = replayRecorder;
-        if (replay != null) {
-            if (state == State.FINALIZING) {
-                return;
-            }
-            recordingStopNanos = System.nanoTime();
-            state = State.FINALIZING;
-            Thread thread = new Thread(() -> {
-                try {
-                    replay.stop();
-                    String audio = replay.getAudioFile().isFile()
-                            ? " (+ audio: " + replay.getAudioFile().getName() + ")" : "";
-                    lastStatus = "Saved " + replay.getFile().getName();
-                    message("Replay saved: " + replay.getFile().getName() + audio
-                            + " (" + Util.formatBytes(replay.getFile().length()) + ")");
-                } catch (Throwable t) {
-                    lastStatus = "Failed: " + t.getMessage();
-                    message("Replay failed: " + t.getMessage());
-                    t.printStackTrace();
-                } finally {
-                    replayRecorder = null;
-                    state = State.IDLE;
-                }
-            }, "GameRecorder-ReplayFinalize");
-            thread.setDaemon(true);
-            thread.start();
-            return;
-        }
         final RecordingSession current = session;
-        if (current == null || state == State.FINALIZING) {
+        if ((replay == null && current == null) || state == State.FINALIZING) {
             return;
         }
         recordingStopNanos = System.nanoTime();
         state = State.FINALIZING;
         Thread thread = new Thread(() -> {
             try {
-                File result = current.finish();
-                lastStatus = "Saved " + result.getName();
-                message("Recording saved: " + result.getName()
-                        + " (" + Util.formatBytes(result.length()) + ")");
-                if (current.audioWasSilent()) {
-                    message("Warning: the audio track is silent. Route Minecraft's output "
-                            + "to BlackHole/Stereo Mix (see README) - the video is fine.");
+                if (replay != null) {
+                    try {
+                        replay.stop();
+                        String audio = replay.getAudioFile().isFile()
+                                ? " (+ audio: " + replay.getAudioFile().getName() + ")" : "";
+                        lastStatus = "Saved " + replay.getFile().getName();
+                        message("Replay saved: " + replay.getFile().getName() + audio
+                                + " (" + Util.formatBytes(replay.getFile().length()) + ")");
+                    } catch (Throwable t) {
+                        lastStatus = "Replay failed: " + t.getMessage();
+                        message("Replay failed: " + t.getMessage());
+                        t.printStackTrace();
+                    }
                 }
-            } catch (Throwable t) {
-                lastStatus = "Failed: " + t.getMessage();
-                message("Recording failed: " + t.getMessage());
-                t.printStackTrace();
+                if (current != null) {
+                    try {
+                        File result = current.finish();
+                        lastStatus = "Saved " + result.getName();
+                        message("Recording saved: " + result.getName()
+                                + " (" + Util.formatBytes(result.length()) + ")");
+                        if (current.audioWasSilent()) {
+                            message("Warning: the audio track is silent. Route Minecraft's "
+                                    + "output to BlackHole/Stereo Mix (see README).");
+                        }
+                    } catch (Throwable t) {
+                        lastStatus = "Failed: " + t.getMessage();
+                        message("Recording failed: " + t.getMessage());
+                        t.printStackTrace();
+                    } finally {
+                        glCleanup.add(current.getCapture());
+                    }
+                }
             } finally {
-                glCleanup.add(current.getCapture());
+                replayRecorder = null;
                 session = null;
                 state = State.IDLE;
                 Minecraft.getMinecraft().addScheduledTask(ChatFilter::flush);
@@ -246,12 +254,14 @@ public final class RecorderController {
 
     /** Called every rendered frame; also releases GL objects on the right thread. */
     public void onRenderFrame() {
-        if (autoRecordArmed && state == State.IDLE
-                && "screen".equalsIgnoreCase(RecorderConfig.recordMode)) {
+        String mode = RecorderConfig.recordMode;
+        if (autoRecordArmed && session == null
+                && ("screen".equalsIgnoreCase(mode) || "both".equalsIgnoreCase(mode))) {
             Minecraft minecraft = Minecraft.getMinecraft();
             if (minecraft.player != null && minecraft.world != null
                     && minecraft.currentScreen == null) {
-                start();
+                autoRecordArmed = false;
+                beginScreenRecording();
             }
         }
         FrameCapture cleanup;

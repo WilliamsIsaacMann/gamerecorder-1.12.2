@@ -14,7 +14,7 @@ public class GuiSettings extends GuiScreen {
     private static final String[] ENCODERS = {"auto", "libx264", "h264_videotoolbox",
             "h264_nvenc", "h264_qsv"};
     private static final String[] CHAT_FILTERS = {"all", "player", "mine", "none"};
-    private static final String[] MODES = {"events", "screen"};
+    private static final String[] MODES = {"events", "screen", "both"};
     private static final int[] BITRATES = {4000, 6000, 8000, 12000, 16000};
     private static final int[][] RESOLUTIONS = {{1280, 720}, {1920, 1080}};
 
@@ -62,7 +62,9 @@ public class GuiSettings extends GuiScreen {
         chatButton.displayString = "Chat in recordings: " + RecorderConfig.chatFilter;
         modeButton.displayString = "Mode: " + RecorderConfig.recordMode
                 + ("events".equalsIgnoreCase(RecorderConfig.recordMode)
-                ? " (ReplayMod .mcpr)" : " (MP4 + audio)");
+                ? " (ReplayMod .mcpr)"
+                : "screen".equalsIgnoreCase(RecorderConfig.recordMode)
+                ? " (MP4 + audio)" : " (MP4 + replay)");
         autoButton.displayString = "Auto-record on world join: "
                 + (RecorderConfig.autoRecord ? "ON" : "OFF");
     }
