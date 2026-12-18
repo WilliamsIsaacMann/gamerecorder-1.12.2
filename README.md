@@ -13,6 +13,8 @@ when you stop. Recordings can be listed, exported and deleted from the in-game G
     rendered video with one button.
   - **Screen**: captures the rendered frames to MP4 at 720p60 with game audio.
 - Record / stop from a GUI (F9) or with F10
+- Auto-record: in screen mode the recording starts by itself when you join a world
+  (toggle in Settings) and is saved automatically when you stop or leave
 - Always records the **first-person** view: while recording, the camera is forced back
   to first person (F5 is effectively disabled until you stop)
 - 720p60 by default (1080p60 selectable), constant frame rate even when the game runs

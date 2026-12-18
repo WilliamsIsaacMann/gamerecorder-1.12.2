@@ -32,6 +32,7 @@ public final class RecorderController {
     private volatile long recordingStopNanos;
     private volatile String lastStatus = "";
     private volatile boolean audioWarningShown;
+    private volatile boolean autoRecordArmed;
 
     private final Queue<FrameCapture> glCleanup = new ConcurrentLinkedQueue<>();
 
@@ -104,6 +105,7 @@ public final class RecorderController {
         if (state != State.IDLE) {
             return;
         }
+        autoRecordArmed = false;
         if ("events".equalsIgnoreCase(RecorderConfig.recordMode)) {
             Minecraft minecraft = Minecraft.getMinecraft();
             if (minecraft.getConnection() == null || minecraft.world == null) {
@@ -142,6 +144,7 @@ public final class RecorderController {
 
     /** Starts the packet capture on connect, before the world join packets arrive. */
     public void onConnected(NetworkManager manager) {
+        autoRecordArmed = RecorderConfig.autoRecord;
         if (!"events".equalsIgnoreCase(RecorderConfig.recordMode)) {
             return;
         }
@@ -243,6 +246,14 @@ public final class RecorderController {
 
     /** Called every rendered frame; also releases GL objects on the right thread. */
     public void onRenderFrame() {
+        if (autoRecordArmed && state == State.IDLE
+                && "screen".equalsIgnoreCase(RecorderConfig.recordMode)) {
+            Minecraft minecraft = Minecraft.getMinecraft();
+            if (minecraft.player != null && minecraft.world != null
+                    && minecraft.currentScreen == null) {
+                start();
+            }
+        }
         FrameCapture cleanup;
         while ((cleanup = glCleanup.poll()) != null) {
             try {

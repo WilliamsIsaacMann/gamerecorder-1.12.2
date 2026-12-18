@@ -25,6 +25,7 @@ public class GuiSettings extends GuiScreen {
     private GuiButton resolutionButton;
     private GuiButton chatButton;
     private GuiButton modeButton;
+    private GuiButton autoButton;
 
     @Override
     public void initGui() {
@@ -41,13 +42,15 @@ public class GuiSettings extends GuiScreen {
         resolutionButton = new GuiButton(4, centerX - 150, 134, 300, 20, "");
         chatButton = new GuiButton(5, centerX - 150, 160, 300, 20, "");
         modeButton = new GuiButton(6, centerX - 150, 186, 300, 20, "");
+        autoButton = new GuiButton(7, centerX - 150, 212, 300, 20, "");
         buttonList.add(encoderButton);
         buttonList.add(audioButton);
         buttonList.add(bitrateButton);
         buttonList.add(resolutionButton);
         buttonList.add(chatButton);
         buttonList.add(modeButton);
-        buttonList.add(new GuiButton(7, centerX - 150, height - 40, 300, 20, "Done"));
+        buttonList.add(autoButton);
+        buttonList.add(new GuiButton(8, centerX - 150, height - 40, 300, 20, "Done"));
         refreshLabels();
     }
 
@@ -60,6 +63,8 @@ public class GuiSettings extends GuiScreen {
         modeButton.displayString = "Mode: " + RecorderConfig.recordMode
                 + ("events".equalsIgnoreCase(RecorderConfig.recordMode)
                 ? " (ReplayMod .mcpr)" : " (MP4 + audio)");
+        autoButton.displayString = "Auto-record on world join: "
+                + (RecorderConfig.autoRecord ? "ON" : "OFF");
     }
 
     @Override
@@ -87,6 +92,9 @@ public class GuiSettings extends GuiScreen {
                         RecorderConfig.recordMode);
                 break;
             case 7:
+                RecorderConfig.autoRecord = !RecorderConfig.autoRecord;
+                break;
+            case 8:
                 mc.displayGuiScreen(new GuiRecorder());
                 return;
             default:

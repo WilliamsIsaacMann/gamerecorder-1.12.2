@@ -20,6 +20,7 @@ public final class RecorderConfig {
     public static volatile String chatFilter = "player";
     public static volatile String ffmpegPath = "ffmpeg";
     public static volatile boolean keepIntermediate = false;
+    public static volatile boolean autoRecord = true;
 
     private static Configuration config;
 
@@ -56,6 +57,8 @@ public final class RecorderConfig {
                 "Path to the ffmpeg executable (absolute path recommended)");
         keepIntermediate = config.getBoolean("keepIntermediate", "advanced", false,
                 "Keep the temporary video/audio files after export");
+        autoRecord = config.getBoolean("autoRecord", "video", true,
+                "In screen mode, start recording automatically when a world is joined");
     }
 
     /** Writes the current in-memory values back to disk. */
@@ -73,6 +76,7 @@ public final class RecorderConfig {
         config.get("video", "chatFilter", "player").set(chatFilter);
         config.get("advanced", "ffmpegPath", "ffmpeg").set(ffmpegPath);
         config.get("advanced", "keepIntermediate", false).set(keepIntermediate);
+        config.get("video", "autoRecord", true).set(autoRecord);
         config.save();
     }
 
