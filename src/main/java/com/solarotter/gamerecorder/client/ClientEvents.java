@@ -26,11 +26,17 @@ public final class ClientEvents {
 
     @SubscribeEvent
     public void onRenderTick(TickEvent.RenderTickEvent event) {
+        if (event.phase == TickEvent.Phase.START) {
+            // First-person only: reset a third-person camera before the frame
+            // is rendered, so F5 never sneaks into the recording.
+            if (RecorderController.get().isRecording()) {
+                Minecraft.getMinecraft().gameSettings.thirdPersonView = 0;
+            }
+            return;
+        }
         // END fires after the world, HUD and any open GuiScreen have rendered,
         // but before the framebuffer is blitted and swapped.
-        if (event.phase == TickEvent.Phase.END) {
-            RecorderController.get().onRenderFrame();
-        }
+        RecorderController.get().onRenderFrame();
     }
 
     @SubscribeEvent

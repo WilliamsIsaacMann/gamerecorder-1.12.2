@@ -7,6 +7,8 @@ when you stop. Recordings can be listed, exported and deleted from the in-game G
 ## Features
 
 - Record / stop from a GUI (F9) or with F10
+- Always records the **first-person** view: while recording, the camera is forced back
+  to first person (F5 is effectively disabled until you stop)
 - 720p60 by default (1080p60 selectable), constant frame rate even when the game runs
   at 30 or 144 fps - frames are duplicated/sampled on a wall-clock timeline
 - Game audio recorded to WAV and muxed into the MP4 (see the audio note below)
@@ -50,6 +52,17 @@ dedicated loopback device if that matters.
    `.minecraft/recordings/` (a "Recording saved" chat message confirms it).
 5. F9 -> **Recordings...** to export or delete files.
 
+## Where files are saved
+
+- Finished MP4: `<game dir>/recordings/recording_<yyyyMMdd_HHmmss>.mp4`
+  - macOS: `~/Library/Application Support/minecraft/recordings/`
+  - Windows: `%APPDATA%\.minecraft\recordings\`
+  - Linux: `~/.minecraft/recordings/`
+- Exported copies (the Export button): `<game dir>/recordings/exported/`
+- Temporary video/audio during recording: `<game dir>/recordings/.tmp-<timestamp>/`
+  (deleted automatically after a successful export)
+- Mod config: `<game dir>/config/gamerecorder.cfg`
+
 ## Performance notes
 
 - Frames are read back from the game framebuffer after the HUD/GUI are drawn, then
@@ -69,6 +82,19 @@ JAVA_HOME=/path/to/jdk8 ./gradlew build
 ```
 
 The jar lands in `build/libs/gamerecorder-1.0.0.jar`.
+
+## Quick test (5 minutes)
+
+1. Install **Forge 1.12.2** in the launcher (if not already installed).
+2. Copy `gamerecorder-1.0.0.jar` into `<game dir>/mods/`.
+3. Launch the Forge 1.12.2 profile, create/join a world.
+4. Press **F9** -> **Start Recording**. Move around, press F5 (it stays first person).
+5. Press **F9** -> **Stop Recording**. Watch chat for "Recording saved: ...".
+6. Open `<game dir>/recordings/` - the `.mp4` should play in any video player.
+7. F9 -> **Recordings...** to Export (copy to `recordings/exported/`) or Delete.
+
+If the chat says "No loopback audio device found", the video still records; install
+BlackHole / enable Stereo Mix to get game audio.
 
 ## Configuration
 

@@ -2,5 +2,6 @@
 build/
 run/
 out/
+artifact/
 *.iml
 .idea/
