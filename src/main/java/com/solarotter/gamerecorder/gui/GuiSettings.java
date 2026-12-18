@@ -1,0 +1,131 @@
+package com.solarotter.gamerecorder.gui;
+
+import com.solarotter.gamerecorder.audio.AudioCapture;
+import com.solarotter.gamerecorder.config.RecorderConfig;
+import net.minecraft.client.gui.GuiButton;
+import net.minecraft.client.gui.GuiScreen;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+public class GuiSettings extends GuiScreen {
+
+    private static final String[] ENCODERS = {"auto", "libx264", "h264_videotoolbox",
+            "h264_nvenc", "h264_qsv"};
+    private static final int[] BITRATES = {4000, 6000, 8000, 12000, 16000};
+    private static final int[][] RESOLUTIONS = {{1280, 720}, {1920, 1080}};
+
+    private final List<String> audioOptions = new ArrayList<>();
+    private GuiButton encoderButton;
+    private GuiButton audioButton;
+    private GuiButton bitrateButton;
+    private GuiButton resolutionButton;
+
+    @Override
+    public void initGui() {
+        audioOptions.clear();
+        audioOptions.add("none");
+        audioOptions.add("auto");
+        audioOptions.addAll(AudioCapture.listCaptureDevices());
+
+        buttonList.clear();
+        int centerX = width / 2;
+        encoderButton = new GuiButton(1, centerX - 150, 56, 300, 20, "");
+        audioButton = new GuiButton(2, centerX - 150, 82, 300, 20, "");
+        bitrateButton = new GuiButton(3, centerX - 150, 108, 300, 20, "");
+        resolutionButton = new GuiButton(4, centerX - 150, 134, 300, 20, "");
+        buttonList.add(encoderButton);
+        buttonList.add(audioButton);
+        buttonList.add(bitrateButton);
+        buttonList.add(resolutionButton);
+        buttonList.add(new GuiButton(5, centerX - 150, height - 40, 300, 20, "Done"));
+        refreshLabels();
+    }
+
+    private void refreshLabels() {
+        encoderButton.displayString = "Encoder: " + RecorderConfig.encoder;
+        audioButton.displayString = "Audio: " + RecorderConfig.audioDevice;
+        bitrateButton.displayString = "Bitrate: " + RecorderConfig.videoBitrateKbps + " kbps";
+        resolutionButton.displayString = "Resolution: " + RecorderConfig.resolutionLabel();
+    }
+
+    @Override
+    protected void actionPerformed(GuiButton button) {
+        switch (button.id) {
+            case 1:
+                RecorderConfig.encoder = cycle(Arrays.asList(ENCODERS), RecorderConfig.encoder);
+                break;
+            case 2:
+                RecorderConfig.audioDevice = cycle(audioOptions, RecorderConfig.audioDevice);
+                break;
+            case 3:
+                RecorderConfig.videoBitrateKbps = cycleInt(BITRATES,
+                        RecorderConfig.videoBitrateKbps);
+                break;
+            case 4:
+                cycleResolution();
+                break;
+            case 5:
+                mc.displayGuiScreen(new GuiRecorder());
+                return;
+            default:
+                return;
+        }
+        RecorderConfig.save();
+        refreshLabels();
+    }
+
+    private void cycleResolution() {
+        int index = 0;
+        for (int i = 0; i < RESOLUTIONS.length; i++) {
+            if (RESOLUTIONS[i][0] == RecorderConfig.width
+                    && RESOLUTIONS[i][1] == RecorderConfig.height) {
+                index = i;
+                break;
+            }
+        }
+        index = (index + 1) % RESOLUTIONS.length;
+        RecorderConfig.width = RESOLUTIONS[index][0];
+        RecorderConfig.height = RESOLUTIONS[index][1];
+    }
+
+    private static String cycle(List<String> options, String current) {
+        if (options.isEmpty()) {
+            return current;
+        }
+        for (int i = 0; i < options.size(); i++) {
+            if (options.get(i).equalsIgnoreCase(current)) {
+                return options.get((i + 1) % options.size());
+            }
+        }
+        return options.get(0);
+    }
+
+    private static int cycleInt(int[] options, int current) {
+        for (int i = 0; i < options.length; i++) {
+            if (options[i] == current) {
+                return options[(i + 1) % options.length];
+            }
+        }
+        return options[0];
+    }
+
+    @Override
+    public void drawScreen(int mouseX, int mouseY, float partialTicks) {
+        drawDefaultBackground();
+        drawCenteredString(fontRenderer, "Game Recorder Settings", width / 2, 20, 0xFFFFFF);
+        drawCenteredString(fontRenderer,
+                "Audio needs a loopback device (BlackHole on macOS, Stereo Mix on Windows).",
+                width / 2, height - 62, 0x777777);
+        drawCenteredString(fontRenderer,
+                "A microphone is never selected automatically.",
+                width / 2, height - 52, 0x777777);
+        super.drawScreen(mouseX, mouseY, partialTicks);
+    }
+
+    @Override
+    public boolean doesGuiPauseGame() {
+        return false;
+    }
+}

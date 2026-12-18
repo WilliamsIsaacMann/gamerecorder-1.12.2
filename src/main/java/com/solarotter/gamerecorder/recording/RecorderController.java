@@ -1,0 +1,188 @@
+package com.solarotter.gamerecorder.recording;
+
+import com.solarotter.gamerecorder.capture.FrameCapture;
+import com.solarotter.gamerecorder.config.RecorderConfig;
+import com.solarotter.gamerecorder.util.Util;
+import net.minecraft.client.Minecraft;
+import net.minecraft.util.text.TextComponentString;
+
+import java.io.File;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
+
+/**
+ * Single entry point for starting/stopping a recording. Start and stop run on
+ * background threads; the render thread only ever calls {@link #onRenderFrame()}.
+ */
+public final class RecorderController {
+
+    public enum State {
+        IDLE, STARTING, RECORDING, FINALIZING
+    }
+
+    private static final RecorderController INSTANCE = new RecorderController();
+
+    private volatile State state = State.IDLE;
+    private volatile RecordingSession session;
+    private volatile long recordingStartNanos;
+    private volatile long recordingStopNanos;
+    private volatile String lastStatus = "";
+
+    private final Queue<FrameCapture> glCleanup = new ConcurrentLinkedQueue<>();
+
+    private RecorderController() {
+    }
+
+    public static RecorderController get() {
+        return INSTANCE;
+    }
+
+    public State getState() {
+        return state;
+    }
+
+    public boolean isRecording() {
+        return state == State.RECORDING;
+    }
+
+    public boolean isBusy() {
+        return state != State.IDLE;
+    }
+
+    public String statusLine() {
+        switch (state) {
+            case STARTING:
+                return "Starting...";
+            case RECORDING:
+                return "REC " + Util.formatDuration(elapsedMillis());
+            case FINALIZING:
+                return "Saving... (" + Util.formatDuration(elapsedMillis()) + ")";
+            default:
+                return lastStatus.isEmpty() ? "Idle" : lastStatus;
+        }
+    }
+
+    public String hudText() {
+        if (state == State.RECORDING) {
+            return "REC " + Util.formatDuration(elapsedMillis());
+        }
+        if (state == State.FINALIZING) {
+            return "SAVING";
+        }
+        return null;
+    }
+
+    public long elapsedMillis() {
+        long start = recordingStartNanos;
+        if (start == 0L) {
+            return 0L;
+        }
+        long end = state == State.RECORDING ? System.nanoTime()
+                : (recordingStopNanos > 0L ? recordingStopNanos : System.nanoTime());
+        return (end - start) / 1_000_000L;
+    }
+
+    public void toggle() {
+        if (state == State.RECORDING) {
+            stop();
+        } else if (state == State.IDLE) {
+            start();
+        }
+    }
+
+    public void start() {
+        if (state != State.IDLE) {
+            return;
+        }
+        state = State.STARTING;
+        final Minecraft minecraft = Minecraft.getMinecraft();
+        Thread thread = new Thread(() -> {
+            try {
+                RecordingSession started = RecordingSession.start(minecraft);
+                session = started;
+                recordingStartNanos = System.nanoTime();
+                recordingStopNanos = 0L;
+                state = State.RECORDING;
+                message("Recording at " + RecorderConfig.resolutionLabel()
+                        + " (" + started.getEncoderName() + "). "
+                        + started.getAudioDescription());
+            } catch (Throwable t) {
+                session = null;
+                state = State.IDLE;
+                lastStatus = "Could not start: " + t.getMessage();
+                message("Could not start recording: " + t.getMessage());
+                t.printStackTrace();
+            }
+        }, "GameRecorder-Starter");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    public void stop() {
+        final RecordingSession current = session;
+        if (current == null || state == State.FINALIZING) {
+            return;
+        }
+        recordingStopNanos = System.nanoTime();
+        state = State.FINALIZING;
+        Thread thread = new Thread(() -> {
+            try {
+                File result = current.finish();
+                lastStatus = "Saved " + result.getName();
+                message("Recording saved: " + result.getName()
+                        + " (" + Util.formatBytes(result.length()) + ")");
+            } catch (Throwable t) {
+                lastStatus = "Failed: " + t.getMessage();
+                message("Recording failed: " + t.getMessage());
+                t.printStackTrace();
+            } finally {
+                glCleanup.add(current.getCapture());
+                session = null;
+                state = State.IDLE;
+            }
+        }, "GameRecorder-Finalize");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    /** Called by a session when its encoder died mid-recording. */
+    public void failSession(RecordingSession failed, String reason) {
+        if (session != failed || state != State.RECORDING) {
+            return;
+        }
+        message("Recording stopped: " + reason);
+        stop();
+    }
+
+    /** Called every rendered frame; also releases GL objects on the right thread. */
+    public void onRenderFrame() {
+        FrameCapture cleanup;
+        while ((cleanup = glCleanup.poll()) != null) {
+            try {
+                cleanup.destroy();
+            } catch (Throwable ignored) {
+            }
+        }
+        RecordingSession current = session;
+        if (current != null && state == State.RECORDING) {
+            current.captureFrame();
+        }
+    }
+
+    public void shutdown() {
+        RecordingSession current = session;
+        if (current != null) {
+            current.abort();
+        }
+    }
+
+    private void message(String text) {
+        lastStatus = text;
+        Minecraft minecraft = Minecraft.getMinecraft();
+        minecraft.addScheduledTask(() -> {
+            if (minecraft.player != null) {
+                minecraft.player.sendMessage(new TextComponentString("[GameRecorder] " + text));
+            }
+        });
+    }
+}

@@ -1,0 +1,16 @@
+[
+{
+  "modid": "gamerecorder",
+  "name": "Game Recorder",
+  "description": "Records your gameplay at 720p60 with game audio and exports it as an MP4. Press F9 in game.",
+  "version": "${version}",
+  "mcversion": "${mcversion}",
+  "url": "",
+  "updateUrl": "",
+  "authorList": ["SolarOtter"],
+  "credits": "",
+  "logoFile": "",
+  "screenshots": [],
+  "dependencies": []
+}
+]

@@ -1,0 +1,93 @@
+# Game Recorder (Minecraft 1.12.2 / Forge)
+
+A super simple in-game recorder: press **F9**, click **Start Recording**, and the mod
+captures your gameplay at **1280x720, 60 fps CFR** and saves it as an **MP4 (H.264 + AAC)**
+when you stop. Recordings can be listed, exported and deleted from the in-game GUI.
+
+## Features
+
+- Record / stop from a GUI (F9) or with F10
+- 720p60 by default (1080p60 selectable), constant frame rate even when the game runs
+  at 30 or 144 fps - frames are duplicated/sampled on a wall-clock timeline
+- Game audio recorded to WAV and muxed into the MP4 (see the audio note below)
+- Fast export: video is encoded live by ffmpeg (hardware encoder when available),
+  then only muxed - the final step never re-encodes the video
+- Recordings screen: list, Export (copy to `recordings/exported/`), Delete with
+  confirmation, Open Folder
+- Settings screen: encoder, audio device, bitrate, resolution - saved to
+  `config/gamerecorder.cfg`
+- HUD REC indicator while recording
+
+## Requirements
+
+- Minecraft **1.12.2** with **Forge**
+- **ffmpeg** installed and on PATH (or set `ffmpegPath` in the config)
+  - macOS: `brew install ffmpeg`
+  - Windows: download from ffmpeg.org and add the `bin` folder to PATH
+
+## Audio (important)
+
+Java cannot isolate one application's audio. The mod therefore records from a
+**loopback capture device**, exactly like most simple Java recorders:
+
+- **macOS**: install [BlackHole](https://existential.audio/blackhole/) (or Soundflower),
+  route Minecraft's output into it and select it in Settings. Use a Multi-Output Device
+  if you also want to hear the game.
+- **Windows**: enable **Stereo Mix** (or a virtual cable) in the recording devices and
+  select it in Settings.
+
+The mod **never selects a microphone automatically**: with no loopback device, audio is
+simply disabled and the video is still recorded (a chat message tells you). Other
+applications routed into the same loopback device can end up in the recording - use a
+dedicated loopback device if that matters.
+
+## Usage
+
+1. Launch the game, join a world.
+2. Press **F9** (or **F10** to start/stop without the GUI).
+3. Click **Start Recording** - the GUI closes and a REC timer appears top-left.
+4. Click **Stop Recording** (F9, then the button) - the MP4 appears in
+   `.minecraft/recordings/` (a "Recording saved" chat message confirms it).
+5. F9 -> **Recordings...** to export or delete files.
+
+## Performance notes
+
+- Frames are read back from the game framebuffer after the HUD/GUI are drawn, then
+  GPU-blitted into a fixed 720p buffer (only ~3.7 MB read per frame).
+- The render thread only does the readback; encoding, disk writes and muxing happen on
+  worker threads. A bounded buffer pool prevents memory growth.
+- Encoder is auto-probed at record start: `h264_videotoolbox` (macOS),
+  `h264_nvenc` / `h264_qsv` (Windows), falling back to `libx264 -preset ultrafast`.
+- Final mux copies the H.264 stream (`-c:v copy`), so export is near-instant.
+
+## Building
+
+Requires JDK 8 (ForgeGradle 2.3) and Gradle 4.9:
+
+```bash
+JAVA_HOME=/path/to/jdk8 ./gradlew build
+```
+
+The jar lands in `build/libs/gamerecorder-1.0.0.jar`.
+
+## Configuration
+
+`config/gamerecorder.cfg`:
+
+| Key | Default | Meaning |
+|---|---|---|
+| video.width / height | 1280 / 720 | Capture size |
+| video.fps | 60 | CFR frame rate |
+| video.bitrateKbps | 8000 | Bitrate for hardware encoders |
+| video.encoder | auto | auto / libx264 / h264_videotoolbox / h264_nvenc / h264_qsv |
+| audio.audioDevice | auto | auto / none / device name substring |
+| advanced.ffmpegPath | ffmpeg | ffmpeg executable |
+| advanced.keepIntermediate | false | Keep temp video/audio after export |
+
+## Limitations
+
+- Recordings are AVI-style raw capture? No - they are always final MP4s; "Export" copies
+  the MP4, it does not transcode.
+- If the game is force-quit mid-recording, the temporary files stay in
+  `recordings/.tmp-*` and the WAV is recoverable but the MP4 is not finalized.
+- WAV is limited to ~4 GB (about 6 hours of 48 kHz stereo PCM).
