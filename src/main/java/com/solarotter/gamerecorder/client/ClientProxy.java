@@ -19,6 +19,7 @@ public class ClientProxy extends CommonProxy {
         // In 1.12.2 the FML event bus IS the Forge event bus, so one
         // registration covers RenderTickEvent, ClientTickEvent and overlays.
         MinecraftForge.EVENT_BUS.register(new ClientEvents());
+        MinecraftForge.EVENT_BUS.register(new ChatFilter());
         Runtime.getRuntime().addShutdownHook(new Thread(() -> RecorderController.get().shutdown(),
                 "GameRecorder-Shutdown"));
     }

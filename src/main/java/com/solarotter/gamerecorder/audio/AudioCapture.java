@@ -32,6 +32,8 @@ public final class AudioCapture {
 
     private volatile boolean running = true;
     private volatile long startNanos;
+    private volatile boolean sawSound;
+    private volatile long lastSoundNanos;
 
     private AudioCapture(TargetDataLine line, WavWriter wav, String deviceName) {
         this.line = line;
@@ -107,6 +109,10 @@ public final class AudioCapture {
                 int read = line.read(buffer, 0, buffer.length);
                 if (read > 0) {
                     wav.write(buffer, 0, read);
+                    if (containsSound(buffer, read)) {
+                        sawSound = true;
+                        lastSoundNanos = System.nanoTime();
+                    }
                 }
             }
         } catch (Throwable ignored) {
@@ -144,6 +150,30 @@ public final class AudioCapture {
 
     public long getStartNanos() {
         return startNanos;
+    }
+
+    /** True when at least one non-zero sample has been captured. */
+    public boolean sawSound() {
+        return sawSound;
+    }
+
+    /** True when no non-zero sample arrived for {@code millis} milliseconds. */
+    public boolean isSilentFor(long millis) {
+        long threshold = millis * 1_000_000L;
+        long now = System.nanoTime();
+        if (sawSound) {
+            return now - lastSoundNanos > threshold;
+        }
+        return startNanos > 0L && now - startNanos > threshold;
+    }
+
+    private static boolean containsSound(byte[] data, int length) {
+        for (int i = 0; i + 1 < length; i += 2) {
+            if (data[i] != 0 || data[i + 1] != 0) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public String getDeviceName() {

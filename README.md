@@ -12,6 +12,8 @@ when you stop. Recordings can be listed, exported and deleted from the in-game G
 - 720p60 by default (1080p60 selectable), constant frame rate even when the game runs
   at 30 or 144 fps - frames are duplicated/sampled on a wall-clock timeline
 - Game audio recorded to WAV and muxed into the MP4 (see the audio note below)
+- Chat filter for recordings: `all`, `player` (default - only player chat),
+  `mine` (only your own lines) or `none`; hidden lines are reprinted after recording
 - Fast export: video is encoded live by ffmpeg (hardware encoder when available),
   then only muxed - the final step never re-encodes the video
 - Recordings screen: list, Export (copy to `recordings/exported/`), Delete with
@@ -32,16 +34,20 @@ when you stop. Recordings can be listed, exported and deleted from the in-game G
 Java cannot isolate one application's audio. The mod therefore records from a
 **loopback capture device**, exactly like most simple Java recorders:
 
-- **macOS**: install [BlackHole](https://existential.audio/blackhole/) (or Soundflower),
-  route Minecraft's output into it and select it in Settings. Use a Multi-Output Device
-  if you also want to hear the game.
+- **macOS**: install [BlackHole](https://existential.audio/blackhole/) (or Soundflower).
+  The game's audio must actually go INTO BlackHole or the recording will be silent:
+  1. Open **Audio MIDI Setup** -> **+** -> **Create Multi-Output Device**.
+  2. Tick **BlackHole 2ch** and your speakers/headphones.
+  3. Set that Multi-Output Device as the system sound output.
+  Then select **BlackHole 2ch** as the audio device in the mod's Settings.
 - **Windows**: enable **Stereo Mix** (or a virtual cable) in the recording devices and
-  select it in Settings.
+  select it in Settings. Stereo Mix already carries the speaker mix, so no routing is
+  needed.
 
-The mod **never selects a microphone automatically**: with no loopback device, audio is
-simply disabled and the video is still recorded (a chat message tells you). Other
-applications routed into the same loopback device can end up in the recording - use a
-dedicated loopback device if that matters.
+The mod never selects a microphone automatically and now warns you in chat when the
+selected device stays silent for 10 seconds - that means the game is not routed into it.
+Other applications routed into the same loopback device can end up in the recording -
+use a dedicated loopback device if that matters.
 
 ## Usage
 
@@ -107,6 +113,7 @@ BlackHole / enable Stereo Mix to get game audio.
 | video.bitrateKbps | 8000 | Bitrate for hardware encoders |
 | video.encoder | auto | auto / libx264 / h264_videotoolbox / h264_nvenc / h264_qsv |
 | audio.audioDevice | auto | auto / none / device name substring |
+| video.chatFilter | player | all / player / mine / none (chat shown in recordings) |
 | advanced.ffmpegPath | ffmpeg | ffmpeg executable |
 | advanced.keepIntermediate | false | Keep temp video/audio after export |
 
@@ -116,8 +123,9 @@ BlackHole / enable Stereo Mix to get game audio.
   automatically falls back to a direct readback, and only gives up if both fail.
   The chat message now includes the exact GL/Java reason; please report it together
   with `logs/latest.log`.
-- No audio in the MP4 - no loopback device was selected. Install BlackHole
-  (macOS) / enable Stereo Mix (Windows), pick it in Settings, and record again.
+- No audio in the MP4 - no loopback device was selected, or the game is not routed
+  into it. The chat now warns "Audio is silent" after 10 s; check the Multi-Output
+  routing above. A silent WAV is still a valid recording - only the audio is missing.
 - The recording is silent but saving works - the WAV was empty; check that the
   loopback device is actually receiving Minecraft's output.
 

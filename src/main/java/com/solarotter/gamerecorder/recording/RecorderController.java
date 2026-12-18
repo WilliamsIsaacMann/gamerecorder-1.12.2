@@ -1,6 +1,7 @@
 package com.solarotter.gamerecorder.recording;
 
 import com.solarotter.gamerecorder.capture.FrameCapture;
+import com.solarotter.gamerecorder.client.ChatFilter;
 import com.solarotter.gamerecorder.config.RecorderConfig;
 import com.solarotter.gamerecorder.util.Util;
 import net.minecraft.client.Minecraft;
@@ -27,6 +28,7 @@ public final class RecorderController {
     private volatile long recordingStartNanos;
     private volatile long recordingStopNanos;
     private volatile String lastStatus = "";
+    private volatile boolean audioWarningShown;
 
     private final Queue<FrameCapture> glCleanup = new ConcurrentLinkedQueue<>();
 
@@ -95,6 +97,7 @@ public final class RecorderController {
             return;
         }
         state = State.STARTING;
+        audioWarningShown = false;
         final Minecraft minecraft = Minecraft.getMinecraft();
         Thread thread = new Thread(() -> {
             try {
@@ -112,6 +115,7 @@ public final class RecorderController {
                 lastStatus = "Could not start: " + t.getMessage();
                 message("Could not start recording: " + t.getMessage());
                 t.printStackTrace();
+                minecraft.addScheduledTask(ChatFilter::flush);
             }
         }, "GameRecorder-Starter");
         thread.setDaemon(true);
@@ -131,6 +135,10 @@ public final class RecorderController {
                 lastStatus = "Saved " + result.getName();
                 message("Recording saved: " + result.getName()
                         + " (" + Util.formatBytes(result.length()) + ")");
+                if (current.audioWasSilent()) {
+                    message("Warning: the audio track is silent. Route Minecraft's output "
+                            + "to BlackHole/Stereo Mix (see README) - the video is fine.");
+                }
             } catch (Throwable t) {
                 lastStatus = "Failed: " + t.getMessage();
                 message("Recording failed: " + t.getMessage());
@@ -139,6 +147,7 @@ public final class RecorderController {
                 glCleanup.add(current.getCapture());
                 session = null;
                 state = State.IDLE;
+                Minecraft.getMinecraft().addScheduledTask(ChatFilter::flush);
             }
         }, "GameRecorder-Finalize");
         thread.setDaemon(true);
@@ -166,6 +175,11 @@ public final class RecorderController {
         RecordingSession current = session;
         if (current != null && state == State.RECORDING) {
             current.captureFrame();
+            if (!audioWarningShown && current.isAudioSilentFor(10000L)) {
+                audioWarningShown = true;
+                message("Audio is silent - route Minecraft's output to the loopback "
+                        + "device (BlackHole / Stereo Mix) or pick another device in Settings.");
+            }
         }
     }
 

@@ -13,6 +13,7 @@ public class GuiSettings extends GuiScreen {
 
     private static final String[] ENCODERS = {"auto", "libx264", "h264_videotoolbox",
             "h264_nvenc", "h264_qsv"};
+    private static final String[] CHAT_FILTERS = {"all", "player", "mine", "none"};
     private static final int[] BITRATES = {4000, 6000, 8000, 12000, 16000};
     private static final int[][] RESOLUTIONS = {{1280, 720}, {1920, 1080}};
 
@@ -21,6 +22,7 @@ public class GuiSettings extends GuiScreen {
     private GuiButton audioButton;
     private GuiButton bitrateButton;
     private GuiButton resolutionButton;
+    private GuiButton chatButton;
 
     @Override
     public void initGui() {
@@ -35,11 +37,13 @@ public class GuiSettings extends GuiScreen {
         audioButton = new GuiButton(2, centerX - 150, 82, 300, 20, "");
         bitrateButton = new GuiButton(3, centerX - 150, 108, 300, 20, "");
         resolutionButton = new GuiButton(4, centerX - 150, 134, 300, 20, "");
+        chatButton = new GuiButton(5, centerX - 150, 160, 300, 20, "");
         buttonList.add(encoderButton);
         buttonList.add(audioButton);
         buttonList.add(bitrateButton);
         buttonList.add(resolutionButton);
-        buttonList.add(new GuiButton(5, centerX - 150, height - 40, 300, 20, "Done"));
+        buttonList.add(chatButton);
+        buttonList.add(new GuiButton(6, centerX - 150, height - 40, 300, 20, "Done"));
         refreshLabels();
     }
 
@@ -48,6 +52,7 @@ public class GuiSettings extends GuiScreen {
         audioButton.displayString = "Audio: " + RecorderConfig.audioDevice;
         bitrateButton.displayString = "Bitrate: " + RecorderConfig.videoBitrateKbps + " kbps";
         resolutionButton.displayString = "Resolution: " + RecorderConfig.resolutionLabel();
+        chatButton.displayString = "Chat in recordings: " + RecorderConfig.chatFilter;
     }
 
     @Override
@@ -67,6 +72,10 @@ public class GuiSettings extends GuiScreen {
                 cycleResolution();
                 break;
             case 5:
+                RecorderConfig.chatFilter = cycle(Arrays.asList(CHAT_FILTERS),
+                        RecorderConfig.chatFilter);
+                break;
+            case 6:
                 mc.displayGuiScreen(new GuiRecorder());
                 return;
             default:

@@ -16,6 +16,7 @@ public final class RecorderConfig {
     public static volatile int videoBitrateKbps = 8000;
     public static volatile String encoder = "auto";
     public static volatile String audioDevice = "auto";
+    public static volatile String chatFilter = "player";
     public static volatile String ffmpegPath = "ffmpeg";
     public static volatile boolean keepIntermediate = false;
 
@@ -46,6 +47,8 @@ public final class RecorderConfig {
                 "auto, libx264, h264_videotoolbox, h264_nvenc or h264_qsv");
         audioDevice = config.getString("audioDevice", "audio", "auto",
                 "auto = first loopback device, none = no audio, or a device name substring");
+        chatFilter = config.getString("chatFilter", "video", "player",
+                "Chat shown in recordings: all, player, mine or none");
         ffmpegPath = config.getString("ffmpegPath", "advanced", "ffmpeg",
                 "Path to the ffmpeg executable (absolute path recommended)");
         keepIntermediate = config.getBoolean("keepIntermediate", "advanced", false,
@@ -63,6 +66,7 @@ public final class RecorderConfig {
         config.get("video", "bitrateKbps", 8000).set(videoBitrateKbps);
         config.get("video", "encoder", "auto").set(encoder);
         config.get("audio", "audioDevice", "auto").set(audioDevice);
+        config.get("video", "chatFilter", "player").set(chatFilter);
         config.get("advanced", "ffmpegPath", "ffmpeg").set(ffmpegPath);
         config.get("advanced", "keepIntermediate", false).set(keepIntermediate);
         config.save();

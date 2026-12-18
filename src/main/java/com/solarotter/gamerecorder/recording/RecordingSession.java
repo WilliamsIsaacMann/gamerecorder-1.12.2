@@ -50,6 +50,7 @@ public final class RecordingSession {
     private boolean stopped;
     private boolean inFlight;
     private int consecutiveCaptureFailures;
+    private volatile boolean audioWasSilent;
 
     private RecordingSession(Minecraft minecraft, File tempDir, File videoTemp,
                              File audioWav, File outputFile, int fps,
@@ -229,6 +230,7 @@ public final class RecordingSession {
         recording = false;
         if (audio != null) {
             audio.stop();
+            audioWasSilent = !audio.sawSound();
         }
 
         long now = System.nanoTime();
@@ -308,5 +310,15 @@ public final class RecordingSession {
 
     public long getDroppedFrames() {
         return droppedFrames;
+    }
+
+    /** True when the audio device delivered only silence for a while. */
+    public boolean isAudioSilentFor(long millis) {
+        return audio != null && audio.isSilentFor(millis);
+    }
+
+    /** Valid after finish(): the WAV had no non-zero samples at all. */
+    public boolean audioWasSilent() {
+        return audioWasSilent;
     }
 }
