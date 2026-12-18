@@ -28,7 +28,8 @@ public final class RecordingsManager {
         if (files != null) {
             Arrays.sort(files, Comparator.comparingLong(File::lastModified).reversed());
             for (File file : files) {
-                if (file.isFile() && file.getName().toLowerCase().endsWith(".mp4")) {
+                String name = file.getName().toLowerCase();
+                if (file.isFile() && (name.endsWith(".mp4") || name.endsWith(".mcpr"))) {
                     entries.add(new RecordingEntry(file));
                 }
             }
@@ -55,9 +56,11 @@ public final class RecordingsManager {
         if (!exported.exists() && !exported.mkdirs()) {
             throw new IOException("Could not create " + exported);
         }
-        String base = entry.name.toLowerCase().endsWith(".mp4")
-                ? entry.name.substring(0, entry.name.length() - 4) : entry.name;
-        File target = Util.uniqueFile(exported, base, ".mp4");
+        String name = entry.name;
+        int dot = name.lastIndexOf('.');
+        String base = dot > 0 ? name.substring(0, dot) : name;
+        String extension = dot > 0 ? name.substring(dot) : "";
+        File target = Util.uniqueFile(exported, base, extension);
         Files.copy(entry.file.toPath(), target.toPath(), StandardCopyOption.COPY_ATTRIBUTES);
         return target;
     }

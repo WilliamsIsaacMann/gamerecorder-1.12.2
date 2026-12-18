@@ -3,6 +3,7 @@ package com.solarotter.gamerecorder.recording;
 import com.solarotter.gamerecorder.capture.FrameCapture;
 import com.solarotter.gamerecorder.client.ChatFilter;
 import com.solarotter.gamerecorder.config.RecorderConfig;
+import com.solarotter.gamerecorder.replay.ReplayRecorder;
 import com.solarotter.gamerecorder.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.text.TextComponentString;
@@ -25,6 +26,7 @@ public final class RecorderController {
 
     private volatile State state = State.IDLE;
     private volatile RecordingSession session;
+    private volatile ReplayRecorder replayRecorder;
     private volatile long recordingStartNanos;
     private volatile long recordingStopNanos;
     private volatile String lastStatus = "";
@@ -49,6 +51,11 @@ public final class RecorderController {
 
     public boolean isBusy() {
         return state != State.IDLE;
+    }
+
+    /** True while the screen-capture (MP4 + audio) recorder owns the session. */
+    public boolean isScreenRecording() {
+        return state != State.IDLE && session != null;
     }
 
     public String statusLine() {
@@ -96,6 +103,10 @@ public final class RecorderController {
         if (state != State.IDLE) {
             return;
         }
+        if ("events".equalsIgnoreCase(RecorderConfig.recordMode)) {
+            startEventRecording();
+            return;
+        }
         state = State.STARTING;
         audioWarningShown = false;
         final Minecraft minecraft = Minecraft.getMinecraft();
@@ -122,7 +133,53 @@ public final class RecorderController {
         thread.start();
     }
 
+    private void startEventRecording() {
+        state = State.STARTING;
+        Minecraft minecraft = Minecraft.getMinecraft();
+        try {
+            ReplayRecorder recorder = ReplayRecorder.start(minecraft);
+            replayRecorder = recorder;
+            recordingStartNanos = System.nanoTime();
+            recordingStopNanos = 0L;
+            state = State.RECORDING;
+            message("Recording in-game events to " + recorder.getFile().getName()
+                    + " (ReplayMod format). Play/render it with ReplayMod.");
+        } catch (Throwable t) {
+            replayRecorder = null;
+            state = State.IDLE;
+            lastStatus = "Could not start: " + t.getMessage();
+            message("Could not start event recording: " + t.getMessage());
+            t.printStackTrace();
+        }
+    }
+
     public void stop() {
+        final ReplayRecorder replay = replayRecorder;
+        if (replay != null) {
+            if (state == State.FINALIZING) {
+                return;
+            }
+            recordingStopNanos = System.nanoTime();
+            state = State.FINALIZING;
+            Thread thread = new Thread(() -> {
+                try {
+                    replay.stop();
+                    lastStatus = "Saved " + replay.getFile().getName();
+                    message("Replay saved: " + replay.getFile().getName()
+                            + " (" + Util.formatBytes(replay.getFile().length()) + ")");
+                } catch (Throwable t) {
+                    lastStatus = "Failed: " + t.getMessage();
+                    message("Replay failed: " + t.getMessage());
+                    t.printStackTrace();
+                } finally {
+                    replayRecorder = null;
+                    state = State.IDLE;
+                }
+            }, "GameRecorder-ReplayFinalize");
+            thread.setDaemon(true);
+            thread.start();
+            return;
+        }
         final RecordingSession current = session;
         if (current == null || state == State.FINALIZING) {
             return;
@@ -184,6 +241,14 @@ public final class RecorderController {
     }
 
     public void shutdown() {
+        ReplayRecorder replay = replayRecorder;
+        if (replay != null) {
+            try {
+                replay.stop();
+            } catch (Throwable ignored) {
+            }
+            replayRecorder = null;
+        }
         RecordingSession current = session;
         if (current != null) {
             current.abort();

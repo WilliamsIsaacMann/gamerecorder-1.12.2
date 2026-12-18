@@ -27,9 +27,9 @@ public final class ClientEvents {
     @SubscribeEvent
     public void onRenderTick(TickEvent.RenderTickEvent event) {
         if (event.phase == TickEvent.Phase.START) {
-            // First-person only: reset a third-person camera before the frame
-            // is rendered, so F5 never sneaks into the recording.
-            if (RecorderController.get().isRecording()) {
+            // First-person only for screen recordings: reset a third-person
+            // camera before the frame is rendered, so F5 never sneaks in.
+            if (RecorderController.get().isScreenRecording()) {
                 Minecraft.getMinecraft().gameSettings.thirdPersonView = 0;
             }
             return;
@@ -51,6 +51,13 @@ public final class ClientEvents {
         if (toggleRecording.isPressed()) {
             RecorderController.get().toggle();
         }
+    }
+
+    @SubscribeEvent
+    public void onDisconnect(net.minecraftforge.fml.common.network.FMLNetworkEvent.ClientDisconnectionFromServerEvent event) {
+        // Leaving the world must finalize an active recording instead of
+        // leaking the packet handler or an open replay file.
+        RecorderController.get().stop();
     }
 
     @SubscribeEvent

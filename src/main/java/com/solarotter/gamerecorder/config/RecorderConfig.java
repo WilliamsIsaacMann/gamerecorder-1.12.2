@@ -15,6 +15,7 @@ public final class RecorderConfig {
     public static volatile int fps = 60;
     public static volatile int videoBitrateKbps = 8000;
     public static volatile String encoder = "auto";
+    public static volatile String recordMode = "events";
     public static volatile String audioDevice = "auto";
     public static volatile String chatFilter = "player";
     public static volatile String ffmpegPath = "ffmpeg";
@@ -45,6 +46,8 @@ public final class RecorderConfig {
                 "Video bitrate in kbps (hardware encoders; libx264 uses CRF 23)");
         encoder = config.getString("encoder", "video", "auto",
                 "auto, libx264, h264_videotoolbox, h264_nvenc or h264_qsv");
+        recordMode = config.getString("recordMode", "video", "events",
+                "events = ReplayMod-style .mcpr packet recording, screen = MP4 screen capture with audio");
         audioDevice = config.getString("audioDevice", "audio", "auto",
                 "auto = first loopback device, none = no audio, or a device name substring");
         chatFilter = config.getString("chatFilter", "video", "player",
@@ -65,6 +68,7 @@ public final class RecorderConfig {
         config.get("video", "fps", 60).set(fps);
         config.get("video", "bitrateKbps", 8000).set(videoBitrateKbps);
         config.get("video", "encoder", "auto").set(encoder);
+        config.get("video", "recordMode", "events").set(recordMode);
         config.get("audio", "audioDevice", "auto").set(audioDevice);
         config.get("video", "chatFilter", "player").set(chatFilter);
         config.get("advanced", "ffmpegPath", "ffmpeg").set(ffmpegPath);

@@ -6,6 +6,10 @@ when you stop. Recordings can be listed, exported and deleted from the in-game G
 
 ## Features
 
+- Two recording modes (Settings -> Mode):
+  - **Events** (default): records the in-game packet/event stream into a ReplayMod-style
+    `.mcpr` file - the world can be re-rendered later from any angle at any frame rate.
+  - **Screen**: captures the rendered frames to MP4 at 720p60 with game audio.
 - Record / stop from a GUI (F9) or with F10
 - Always records the **first-person** view: while recording, the camera is forced back
   to first person (F5 is effectively disabled until you stop)
@@ -89,6 +93,15 @@ JAVA_HOME=/path/to/jdk8 ./gradlew build
 
 The jar lands in `build/libs/gamerecorder-1.0.0.jar`.
 
+## Recording modes
+
+- **Events** (ReplayMod logic): the mod taps the client's Netty pipeline and logs every
+  server->client packet from the Join Game packet onward into
+  `recordings/replay_<timestamp>.mcpr` (zip: `recording.tmcpr` + `metaData.json`).
+  Playback and MP4 rendering are done by ReplayMod, which you need for this mode.
+  Event replays carry **no audio** - that is a ReplayMod limitation, not a bug.
+- **Screen**: the original mode - live 720p60 capture with game audio straight to MP4.
+
 ## Quick test (5 minutes)
 
 1. Install **Forge 1.12.2** in the launcher (if not already installed).
@@ -112,6 +125,7 @@ BlackHole / enable Stereo Mix to get game audio.
 | video.fps | 60 | CFR frame rate |
 | video.bitrateKbps | 8000 | Bitrate for hardware encoders |
 | video.encoder | auto | auto / libx264 / h264_videotoolbox / h264_nvenc / h264_qsv |
+| video.recordMode | events | events (.mcpr replay) / screen (MP4 + audio) |
 | audio.audioDevice | auto | auto / none / device name substring |
 | video.chatFilter | player | all / player / mine / none (chat shown in recordings) |
 | advanced.ffmpegPath | ffmpeg | ffmpeg executable |
@@ -131,8 +145,11 @@ BlackHole / enable Stereo Mix to get game audio.
 
 ## Limitations
 
-- Recordings are AVI-style raw capture? No - they are always final MP4s; "Export" copies
-  the MP4, it does not transcode.
+- Event recordings (`.mcpr`) contain no audio and must be played/rendered by ReplayMod.
+  The in-mod replay engine is not implemented yet - only recording is.
+- The `.mcpr` is written from the clientbound packet stream; the recording player's own
+  actions are not synthesized, so ReplayMod may not show your player entity perfectly.
+- Screen recordings are always final MP4s; "Export" copies the file, it does not transcode.
 - If the game is force-quit mid-recording, the temporary files stay in
   `recordings/.tmp-*` and the WAV is recoverable but the MP4 is not finalized.
 - WAV is limited to ~4 GB (about 6 hours of 48 kHz stereo PCM).

@@ -29,7 +29,7 @@ public final class ChatFilter {
 
     @SubscribeEvent
     public void onChatReceived(ClientChatReceivedEvent event) {
-        if (!RecorderController.get().isBusy()) {
+        if (!RecorderController.get().isScreenRecording()) {
             return;
         }
         String mode = RecorderConfig.chatFilter;
