@@ -39,25 +39,26 @@ when you stop. Recordings can be listed, exported and deleted from the in-game G
   - macOS: `brew install ffmpeg`
   - Windows: download from ffmpeg.org and add the `bin` folder to PATH
 
-## Audio (important)
+## Audio (two sources, pick in Settings)
 
-Java cannot isolate one application's audio. The mod therefore records from a
-**loopback capture device**, exactly like most simple Java recorders:
+1. **Events (default)** - the mod snapshots every sound Minecraft plays (sound, volume,
+   pitch, position, category) and re-mixes them into a 48 kHz stereo WAV when the recording
+   is saved. No loopback device and no audio routing are needed, and it only ever contains
+   Minecraft audio. It is an approximation of OpenAL's mix (no HRTF/reverb/doppler).
+2. **Device** - captures a loopback capture device exactly as the game outputs it. This is
+   the highest-fidelity option but needs routing:
+   - **macOS**: install [BlackHole](https://existential.audio/blackhole/) (or Soundflower).
+     The game's audio must actually go INTO BlackHole or the recording will be silent:
+     1. Open **Audio MIDI Setup** -> **+** -> **Create Multi-Output Device**.
+     2. Tick **BlackHole 2ch** and your speakers/headphones.
+     3. Set that Multi-Output Device as the system sound output.
+     Then select **BlackHole 2ch** as the audio device in the mod's Settings.
+   - **Windows**: enable **Stereo Mix** (or a virtual cable) in the recording devices and
+     select it in Settings.
 
-- **macOS**: install [BlackHole](https://existential.audio/blackhole/) (or Soundflower).
-  The game's audio must actually go INTO BlackHole or the recording will be silent:
-  1. Open **Audio MIDI Setup** -> **+** -> **Create Multi-Output Device**.
-  2. Tick **BlackHole 2ch** and your speakers/headphones.
-  3. Set that Multi-Output Device as the system sound output.
-  Then select **BlackHole 2ch** as the audio device in the mod's Settings.
-- **Windows**: enable **Stereo Mix** (or a virtual cable) in the recording devices and
-  select it in Settings. Stereo Mix already carries the speaker mix, so no routing is
-  needed.
-
-The mod never selects a microphone automatically and now warns you in chat when the
-selected device stays silent for 10 seconds - that means the game is not routed into it.
-Other applications routed into the same loopback device can end up in the recording -
-use a dedicated loopback device if that matters.
+The mod never selects a microphone automatically and warns you in chat when the chosen
+source stays silent for 10 seconds. Other applications routed into the same loopback device
+can end up in the recording - use a dedicated loopback device if that matters.
 
 ## Usage
 

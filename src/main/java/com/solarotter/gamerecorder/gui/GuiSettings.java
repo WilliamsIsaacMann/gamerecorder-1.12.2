@@ -15,6 +15,7 @@ public class GuiSettings extends GuiScreen {
             "h264_nvenc", "h264_qsv"};
     private static final String[] CHAT_FILTERS = {"all", "player", "mine", "none"};
     private static final String[] MODES = {"events", "screen", "both"};
+    private static final String[] AUDIO_SOURCES = {"events", "device"};
     private static final int[] BITRATES = {4000, 6000, 8000, 12000, 16000};
     private static final int[][] RESOLUTIONS = {{1280, 720}, {1920, 1080}};
 
@@ -26,6 +27,7 @@ public class GuiSettings extends GuiScreen {
     private GuiButton chatButton;
     private GuiButton modeButton;
     private GuiButton autoButton;
+    private GuiButton audioSourceButton;
 
     @Override
     public void initGui() {
@@ -43,6 +45,7 @@ public class GuiSettings extends GuiScreen {
         chatButton = new GuiButton(5, centerX - 150, 160, 300, 20, "");
         modeButton = new GuiButton(6, centerX - 150, 186, 300, 20, "");
         autoButton = new GuiButton(7, centerX - 150, 212, 300, 20, "");
+        audioSourceButton = new GuiButton(9, centerX - 150, 238, 300, 20, "");
         buttonList.add(encoderButton);
         buttonList.add(audioButton);
         buttonList.add(bitrateButton);
@@ -50,6 +53,7 @@ public class GuiSettings extends GuiScreen {
         buttonList.add(chatButton);
         buttonList.add(modeButton);
         buttonList.add(autoButton);
+        buttonList.add(audioSourceButton);
         buttonList.add(new GuiButton(8, centerX - 150, height - 40, 300, 20, "Done"));
         refreshLabels();
     }
@@ -67,6 +71,9 @@ public class GuiSettings extends GuiScreen {
                 ? " (MP4 + audio)" : " (MP4 + replay)");
         autoButton.displayString = "Auto-record on world join: "
                 + (RecorderConfig.autoRecord ? "ON" : "OFF");
+        audioSourceButton.displayString = "Audio source: " + RecorderConfig.audioSource
+                + ("events".equalsIgnoreCase(RecorderConfig.audioSource)
+                ? " (Minecraft sounds)" : " (loopback device)");
     }
 
     @Override
@@ -95,6 +102,10 @@ public class GuiSettings extends GuiScreen {
                 break;
             case 7:
                 RecorderConfig.autoRecord = !RecorderConfig.autoRecord;
+                break;
+            case 9:
+                RecorderConfig.audioSource = cycle(Arrays.asList(AUDIO_SOURCES),
+                        RecorderConfig.audioSource);
                 break;
             case 8:
                 mc.displayGuiScreen(new GuiRecorder());

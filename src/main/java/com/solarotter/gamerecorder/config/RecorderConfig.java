@@ -17,6 +17,7 @@ public final class RecorderConfig {
     public static volatile String encoder = "auto";
     public static volatile String recordMode = "events";
     public static volatile String audioDevice = "auto";
+    public static volatile String audioSource = "events";
     public static volatile String chatFilter = "player";
     public static volatile String ffmpegPath = "ffmpeg";
     public static volatile boolean keepIntermediate = false;
@@ -51,6 +52,8 @@ public final class RecorderConfig {
                 "events = ReplayMod-style .mcpr packet recording, screen = MP4 screen capture with audio, both = MP4 + replay at the same time");
         audioDevice = config.getString("audioDevice", "audio", "auto",
                 "auto = first loopback device, none = no audio, or a device name substring");
+        audioSource = config.getString("audioSource", "audio", "events",
+                "events = rebuild the mix from Minecraft sound events, device = capture a loopback device");
         chatFilter = config.getString("chatFilter", "video", "player",
                 "Chat shown in recordings: all, player, mine or none");
         ffmpegPath = config.getString("ffmpegPath", "advanced", "ffmpeg",
@@ -73,6 +76,7 @@ public final class RecorderConfig {
         config.get("video", "encoder", "auto").set(encoder);
         config.get("video", "recordMode", "events").set(recordMode);
         config.get("audio", "audioDevice", "auto").set(audioDevice);
+        config.get("audio", "audioSource", "events").set(audioSource);
         config.get("video", "chatFilter", "player").set(chatFilter);
         config.get("advanced", "ffmpegPath", "ffmpeg").set(ffmpegPath);
         config.get("advanced", "keepIntermediate", false).set(keepIntermediate);

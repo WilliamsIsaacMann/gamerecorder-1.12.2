@@ -1,6 +1,7 @@
 package com.solarotter.gamerecorder.recording;
 
 import com.solarotter.gamerecorder.audio.AudioCapture;
+import com.solarotter.gamerecorder.audio.EventAudioRecorder;
 import com.solarotter.gamerecorder.capture.FrameCapture;
 import com.solarotter.gamerecorder.capture.FramePool;
 import com.solarotter.gamerecorder.capture.PooledFrame;
@@ -32,6 +33,7 @@ public final class RecordingSession {
     private final FramePool pool;
     private final VideoEncoder encoder;
     private final AudioCapture audio;
+    private final EventAudioRecorder eventAudio;
     private final String encoderName;
 
     private volatile boolean recording = true;
@@ -55,7 +57,8 @@ public final class RecordingSession {
     private RecordingSession(Minecraft minecraft, File tempDir, File videoTemp,
                              File audioWav, File outputFile, int fps,
                              FramePool pool, VideoEncoder encoder,
-                             AudioCapture audio, String encoderName) {
+                             AudioCapture audio, EventAudioRecorder eventAudio,
+                             String encoderName) {
         this.minecraft = minecraft;
         this.tempDir = tempDir;
         this.videoTemp = videoTemp;
@@ -66,6 +69,7 @@ public final class RecordingSession {
         this.pool = pool;
         this.encoder = encoder;
         this.audio = audio;
+        this.eventAudio = eventAudio;
         this.encoderName = encoderName;
     }
 
@@ -92,7 +96,13 @@ public final class RecordingSession {
         File output = Util.uniqueFile(base, "recording_" + stamp, ".mp4");
 
         String encoderName = Ffmpeg.pickVideoEncoder(width, height);
-        AudioCapture audio = AudioCapture.tryStart(wav, RecorderConfig.audioDevice);
+        AudioCapture audio = null;
+        EventAudioRecorder eventAudio = null;
+        if ("device".equalsIgnoreCase(RecorderConfig.audioSource)) {
+            audio = AudioCapture.tryStart(wav, RecorderConfig.audioDevice);
+        } else {
+            eventAudio = EventAudioRecorder.start();
+        }
         VideoEncoder encoder;
         try {
             encoder = new VideoEncoder(video, width, height, fps, encoderName,
@@ -102,11 +112,14 @@ public final class RecordingSession {
             if (audio != null) {
                 audio.stop();
             }
+            if (eventAudio != null) {
+                eventAudio.stop();
+            }
             throw e;
         }
         FramePool pool = new FramePool(6, width * height * 4);
         return new RecordingSession(minecraft, temp, video, wav, output, fps, pool,
-                encoder, audio, encoderName);
+                encoder, audio, eventAudio, encoderName);
     }
 
     /**
@@ -263,12 +276,19 @@ public final class RecordingSession {
         }
 
         double audioTrim = 0.0;
-        if (audio != null && audio.getStartNanos() > 0L && firstFrameNanos > 0L) {
+        if (eventAudio != null) {
+            double trim = 0.0;
+            if (firstFrameNanos > 0L && eventAudio.getStartNanos() > 0L) {
+                trim = Math.max(0.0,
+                        (firstFrameNanos - eventAudio.getStartNanos()) / 1_000_000_000.0);
+            }
+            eventAudio.synthesize(audioWav, duration, trim);
+            audioWasSilent = !eventAudio.sawEvent();
+        } else if (audio != null && audio.getStartNanos() > 0L && firstFrameNanos > 0L) {
             audioTrim = Math.max(0.0,
                     (firstFrameNanos - audio.getStartNanos()) / 1_000_000_000.0);
         }
-        File audioFile = audio != null && audioWav.isFile() && audioWav.length() > 44L
-                ? audioWav : null;
+        File audioFile = audioWav.isFile() && audioWav.length() > 44L ? audioWav : null;
 
         int muxExit = Ffmpeg.mux(videoTemp, audioFile, outputFile, duration, audioTrim);
         if (muxExit != 0) {
@@ -290,6 +310,9 @@ public final class RecordingSession {
         if (audio != null) {
             audio.stop();
         }
+        if (eventAudio != null) {
+            eventAudio.stop();
+        }
     }
 
     public FrameCapture getCapture() {
@@ -301,6 +324,9 @@ public final class RecordingSession {
     }
 
     public String getAudioDescription() {
+        if (eventAudio != null) {
+            return "Audio: Minecraft sound events.";
+        }
         if (audio != null) {
             return "Audio: " + audio.getDeviceName() + ".";
         }
@@ -312,8 +338,11 @@ public final class RecordingSession {
         return droppedFrames;
     }
 
-    /** True when the audio device delivered only silence for a while. */
+    /** True when the audio source delivered only silence for a while. */
     public boolean isAudioSilentFor(long millis) {
+        if (eventAudio != null) {
+            return eventAudio.isSilentFor(millis);
+        }
         return audio != null && audio.isSilentFor(millis);
     }
 

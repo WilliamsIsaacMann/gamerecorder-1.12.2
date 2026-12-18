@@ -12,7 +12,7 @@ public class GameRecorder {
 
     public static final String MODID = "gamerecorder";
     public static final String NAME = "Game Recorder";
-    public static final String VERSION = "1.4.1";
+    public static final String VERSION = "1.5.0";
 
     @SidedProxy(clientSide = "com.solarotter.gamerecorder.client.ClientProxy",
             serverSide = "com.solarotter.gamerecorder.CommonProxy")
