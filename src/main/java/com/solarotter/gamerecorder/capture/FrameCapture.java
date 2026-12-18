@@ -148,10 +148,11 @@ public final class FrameCapture {
         int previousDrawFbo = currentDrawBinding();
         int previousReadBuffer = GL11.glGetInteger(GL11.GL_READ_BUFFER);
         int previousAlignment = GL11.glGetInteger(GL11.GL_PACK_ALIGNMENT);
-        FloatBuffer previousClear = BufferUtils.createFloatBuffer(4);
+        FloatBuffer previousClear = BufferUtils.createFloatBuffer(16);
         GL11.glGetFloat(GL11.GL_COLOR_CLEAR_VALUE, previousClear);
         boolean scissorWasEnabled = GL11.glIsEnabled(GL11.GL_SCISSOR_TEST);
-        ByteBuffer previousMask = BufferUtils.createByteBuffer(4);
+        // LWJGL2 requires the maximum size any GL query can return (16), not 4.
+        ByteBuffer previousMask = BufferUtils.createByteBuffer(16);
         GL11.glGetBoolean(GL11.GL_COLOR_WRITEMASK, previousMask);
 
         double scale = Math.min(outWidth / (double) sourceWidth,
