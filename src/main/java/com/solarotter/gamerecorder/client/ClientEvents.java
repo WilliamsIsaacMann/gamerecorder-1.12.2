@@ -54,6 +54,11 @@ public final class ClientEvents {
     }
 
     @SubscribeEvent
+    public void onConnect(net.minecraftforge.fml.common.network.FMLNetworkEvent.ClientConnectedToServerEvent event) {
+        RecorderController.get().onConnected(event.getManager());
+    }
+
+    @SubscribeEvent
     public void onDisconnect(net.minecraftforge.fml.common.network.FMLNetworkEvent.ClientDisconnectionFromServerEvent event) {
         // Leaving the world must finalize an active recording instead of
         // leaking the packet handler or an open replay file.

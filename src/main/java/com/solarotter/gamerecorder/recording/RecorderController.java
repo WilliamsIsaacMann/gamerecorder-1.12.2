@@ -6,6 +6,7 @@ import com.solarotter.gamerecorder.config.RecorderConfig;
 import com.solarotter.gamerecorder.replay.ReplayRecorder;
 import com.solarotter.gamerecorder.util.Util;
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.NetworkManager;
 import net.minecraft.util.text.TextComponentString;
 
 import java.io.File;
@@ -104,7 +105,13 @@ public final class RecorderController {
             return;
         }
         if ("events".equalsIgnoreCase(RecorderConfig.recordMode)) {
-            startEventRecording();
+            Minecraft minecraft = Minecraft.getMinecraft();
+            if (minecraft.getConnection() == null || minecraft.world == null) {
+                message("Event recording starts automatically when you connect to a world.");
+            } else {
+                message("Event recording can only start before joining a world - "
+                        + "reconnect, or press Stop to save the running capture.");
+            }
             return;
         }
         state = State.STARTING;
@@ -133,17 +140,29 @@ public final class RecorderController {
         thread.start();
     }
 
-    private void startEventRecording() {
+    /** Starts the packet capture on connect, before the world join packets arrive. */
+    public void onConnected(NetworkManager manager) {
+        if (!"events".equalsIgnoreCase(RecorderConfig.recordMode)) {
+            return;
+        }
+        if (replayRecorder != null || state != State.IDLE) {
+            return;
+        }
+        startEventRecording(manager);
+    }
+
+    private void startEventRecording(NetworkManager manager) {
         state = State.STARTING;
         Minecraft minecraft = Minecraft.getMinecraft();
         try {
-            ReplayRecorder recorder = ReplayRecorder.start(minecraft);
+            ReplayRecorder recorder = ReplayRecorder.start(minecraft, manager);
             replayRecorder = recorder;
             recordingStartNanos = System.nanoTime();
             recordingStopNanos = 0L;
             state = State.RECORDING;
             message("Recording in-game events to " + recorder.getFile().getName()
-                    + " (ReplayMod format). Play/render it with ReplayMod.");
+                    + (recorder.hasAudio() ? " (+ audio sidecar)" : "")
+                    + ". Play/render it with ReplayMod.");
         } catch (Throwable t) {
             replayRecorder = null;
             state = State.IDLE;
@@ -164,8 +183,10 @@ public final class RecorderController {
             Thread thread = new Thread(() -> {
                 try {
                     replay.stop();
+                    String audio = replay.getAudioFile().isFile()
+                            ? " (+ audio: " + replay.getAudioFile().getName() + ")" : "";
                     lastStatus = "Saved " + replay.getFile().getName();
-                    message("Replay saved: " + replay.getFile().getName()
+                    message("Replay saved: " + replay.getFile().getName() + audio
                             + " (" + Util.formatBytes(replay.getFile().length()) + ")");
                 } catch (Throwable t) {
                     lastStatus = "Failed: " + t.getMessage();

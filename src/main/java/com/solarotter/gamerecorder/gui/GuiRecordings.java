@@ -18,10 +18,11 @@ public class GuiRecordings extends GuiScreen {
     private final List<RecordingEntry> entries = new ArrayList<>();
     private int page;
     private int selected = -1;
-    private String status = "";
+    private volatile String status = "";
 
     private GuiButton exportButton;
     private GuiButton deleteButton;
+    private GuiButton muxButton;
 
     @Override
     public void initGui() {
@@ -50,11 +51,13 @@ public class GuiRecordings extends GuiScreen {
                     Util.truncate(entry.name, 34) + "  (" + Util.formatBytes(entry.size) + ")"));
         }
         int bottom = height - 60;
-        buttonList.add(new GuiButton(20, width / 2 - 160, bottom, 70, 20, "Prev"));
-        buttonList.add(new GuiButton(21, width / 2 - 80, bottom, 70, 20, "Next"));
-        exportButton = new GuiButton(22, width / 2, bottom, 70, 20, "Export");
-        deleteButton = new GuiButton(23, width / 2 + 80, bottom, 80, 20, "Delete");
+        buttonList.add(new GuiButton(20, width / 2 - 160, bottom, 60, 20, "Prev"));
+        buttonList.add(new GuiButton(21, width / 2 - 95, bottom, 60, 20, "Next"));
+        exportButton = new GuiButton(22, width / 2 - 30, bottom, 60, 20, "Export");
+        muxButton = new GuiButton(26, width / 2 + 35, bottom, 70, 20, "Mux Audio");
+        deleteButton = new GuiButton(23, width / 2 + 110, bottom, 50, 20, "Delete");
         buttonList.add(exportButton);
+        buttonList.add(muxButton);
         buttonList.add(deleteButton);
         buttonList.add(new GuiButton(24, width / 2 - 160, height - 34, 150, 20, "Open Folder"));
         buttonList.add(new GuiButton(25, width / 2 + 10, height - 34, 150, 20, "Back"));
@@ -62,6 +65,9 @@ public class GuiRecordings extends GuiScreen {
         boolean hasSelection = selected >= 0 && selected < entries.size();
         exportButton.enabled = hasSelection;
         deleteButton.enabled = hasSelection;
+        muxButton.enabled = hasSelection
+                && entries.get(selected).name.toLowerCase().endsWith(".mp4")
+                && RecordingsManager.audioSidecar(entries.get(selected)) != null;
     }
 
     @Override
@@ -88,6 +94,9 @@ public class GuiRecordings extends GuiScreen {
                     mc.displayGuiScreen(new GuiConfirmDelete(this, entries.get(selected)));
                 }
                 break;
+            case 26:
+                muxAudio();
+                break;
             case 24:
                 Util.openFolder(RecordingsManager.recordingsDir());
                 break;
@@ -113,6 +122,24 @@ public class GuiRecordings extends GuiScreen {
         } catch (Exception e) {
             status = "Export failed: " + e.getMessage();
         }
+    }
+
+    private void muxAudio() {
+        if (!validSelection()) {
+            return;
+        }
+        final RecordingEntry entry = entries.get(selected);
+        status = "Muxing audio...";
+        Thread thread = new Thread(() -> {
+            try {
+                File out = RecordingsManager.muxAudio(entry);
+                status = "Saved " + out.getName();
+            } catch (Exception e) {
+                status = "Mux failed: " + e.getMessage();
+            }
+        }, "GameRecorder-Mux");
+        thread.setDaemon(true);
+        thread.start();
     }
 
     @Override

@@ -46,7 +46,7 @@ public final class McprWriter {
     private volatile boolean closing;
     private volatile boolean active;
     private volatile Throwable failure;
-    private long startNanos;
+    private volatile long startNanos;
     private long startWallTime;
     private volatile long lastTimestampMs;
     private int selfId = -1;
@@ -81,6 +81,11 @@ public final class McprWriter {
 
     public boolean isActive() {
         return active;
+    }
+
+    /** Nano timestamp of the Join Game packet (0 when never joined). */
+    public long getJoinNanos() {
+        return startNanos;
     }
 
     public File getFile() {

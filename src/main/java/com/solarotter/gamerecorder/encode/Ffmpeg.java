@@ -264,6 +264,34 @@ public final class Ffmpeg {
         return run(command, 900).exitCode;
     }
 
+    /**
+     * Muxes a rendered replay MP4 with the recorded WAV sidecar.
+     * {@code apad + shortest} makes the audio exactly as long as the video.
+     */
+    public static int muxAudio(File video, File audio, File output,
+                               double audioOffsetSeconds) {
+        String exe = executable();
+        if (exe == null) {
+            return -1;
+        }
+        List<String> command = new ArrayList<>();
+        command.add(exe);
+        command.addAll(Arrays.asList("-y", "-hide_banner", "-loglevel", "error",
+                "-i", video.getAbsolutePath()));
+        if (audioOffsetSeconds > 0.03) {
+            command.add("-ss");
+            command.add(String.format(Locale.ROOT, "%.3f", audioOffsetSeconds));
+        }
+        command.add("-i");
+        command.add(audio.getAbsolutePath());
+        command.addAll(Arrays.asList("-map", "0:v:0", "-map", "1:a:0",
+                "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+                "-af", "aresample=async=1,apad",
+                "-shortest", "-movflags", "+faststart"));
+        command.add(output.getAbsolutePath());
+        return run(command, 900).exitCode;
+    }
+
     /** Runs a short-lived ffmpeg command, capturing merged stdout/stderr. */
     public static Result run(List<String> command, int timeoutSeconds) {
         StringBuilder output = new StringBuilder();
