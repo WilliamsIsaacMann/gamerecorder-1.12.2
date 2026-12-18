@@ -193,8 +193,11 @@ public final class RecordingSession {
             frame.release();
             droppedFrames += due;
             if (++consecutiveCaptureFailures > 30) {
+                String detail = capture.lastError();
                 RecorderController.get().failSession(this,
-                        "OpenGL frame capture keeps failing");
+                        "OpenGL frame capture keeps failing"
+                                + (detail == null || detail.isEmpty() ? ""
+                                : " (" + Util.truncate(detail, 120) + ")"));
             }
             return;
         }

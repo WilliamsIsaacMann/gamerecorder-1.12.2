@@ -110,6 +110,17 @@ BlackHole / enable Stereo Mix to get game audio.
 | advanced.ffmpegPath | ffmpeg | ffmpeg executable |
 | advanced.keepIntermediate | false | Keep temp video/audio after export |
 
+## Troubleshooting
+
+- "OpenGL frame capture keeps failing" - the mod first tries the fast GPU blit,
+  automatically falls back to a direct readback, and only gives up if both fail.
+  The chat message now includes the exact GL/Java reason; please report it together
+  with `logs/latest.log`.
+- No audio in the MP4 - no loopback device was selected. Install BlackHole
+  (macOS) / enable Stereo Mix (Windows), pick it in Settings, and record again.
+- The recording is silent but saving works - the WAV was empty; check that the
+  loopback device is actually receiving Minecraft's output.
+
 ## Limitations
 
 - Recordings are AVI-style raw capture? No - they are always final MP4s; "Export" copies

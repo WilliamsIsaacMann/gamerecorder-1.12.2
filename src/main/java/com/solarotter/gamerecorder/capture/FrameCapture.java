@@ -3,6 +3,8 @@ package com.solarotter.gamerecorder.capture;
 import com.solarotter.gamerecorder.config.RecorderConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.shader.Framebuffer;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.ContextCapabilities;
 import org.lwjgl.opengl.EXTFramebufferBlit;
@@ -15,20 +17,23 @@ import java.nio.ByteBuffer;
 import java.nio.FloatBuffer;
 
 /**
- * Reads the completed Minecraft frame from the bound framebuffer.
+ * Reads the completed Minecraft frame from the main framebuffer.
  *
  * Fast path: GPU-blit the game framebuffer into a fixed 720p RGBA FBO (keeping
  * the aspect ratio and letterboxing), then read only 1280x720x4 bytes back.
- * Fallback (no framebuffer blit support): read the native framebuffer and
- * downscale on the CPU.
+ * If blitting fails at runtime it permanently falls back to a direct native
+ * readback + CPU downscale, so a driver quirk can never kill the recording.
  */
 public final class FrameCapture {
+
+    private static final Logger LOGGER = LogManager.getLogger("GameRecorder");
 
     private final int outWidth;
     private final int outHeight;
 
     private boolean initialized;
     private boolean canBlit;
+    private boolean blitUsable;
     private boolean useGl30;
     private int fbo;
     private int texture;
@@ -36,6 +41,8 @@ public final class FrameCapture {
     private ByteBuffer nativeScratch;
     private int scratchWidth;
     private int scratchHeight;
+
+    private volatile String lastError = "";
 
     public FrameCapture() {
         this.outWidth = RecorderConfig.width;
@@ -51,6 +58,7 @@ public final class FrameCapture {
         useGl30 = caps.OpenGL30;
         boolean extBlit = !useGl30 && caps.GL_EXT_framebuffer_object && caps.GL_EXT_framebuffer_blit;
         canBlit = useGl30 || extBlit;
+        blitUsable = canBlit;
         if (canBlit) {
             createFramebuffer();
         }
@@ -101,7 +109,7 @@ public final class FrameCapture {
      * Fills {@code destination} with one RGBA frame (bottom-up rows, exactly
      * {@link #frameBytes()} bytes). Render thread only.
      *
-     * @return false when the frame could not be read
+     * @return false when the frame could not be read at all
      */
     public boolean capture(Minecraft minecraft, ByteBuffer destination) {
         Framebuffer framebuffer = minecraft.getFramebuffer();
@@ -113,15 +121,32 @@ public final class FrameCapture {
         if (sourceWidth <= 0 || sourceHeight <= 0) {
             return false;
         }
-        if (canBlit) {
-            return captureBlit(framebuffer.framebufferObject, sourceWidth, sourceHeight,
-                    destination);
+        int sourceFbo = framebuffer.framebufferObject;
+
+        if (blitUsable) {
+            try {
+                return captureBlit(sourceFbo, sourceWidth, sourceHeight, destination);
+            } catch (Throwable t) {
+                blitUsable = false;
+                lastError = "blit disabled: " + t;
+                LOGGER.error("GameRecorder: framebuffer blit failed, switching to direct "
+                        + "readback (slower but safe)", t);
+            }
         }
-        return captureNative(sourceWidth, sourceHeight, destination);
+        try {
+            return captureNative(sourceFbo, sourceWidth, sourceHeight, destination);
+        } catch (Throwable t) {
+            lastError = "readback failed: " + t;
+            LOGGER.error("GameRecorder: framebuffer readback failed", t);
+            return false;
+        }
     }
 
     private boolean captureBlit(int sourceFbo, int sourceWidth, int sourceHeight,
                                 ByteBuffer destination) {
+        int previousReadFbo = currentReadBinding();
+        int previousDrawFbo = currentDrawBinding();
+        int previousReadBuffer = GL11.glGetInteger(GL11.GL_READ_BUFFER);
         int previousAlignment = GL11.glGetInteger(GL11.GL_PACK_ALIGNMENT);
         FloatBuffer previousClear = BufferUtils.createFloatBuffer(4);
         GL11.glGetFloat(GL11.GL_COLOR_CLEAR_VALUE, previousClear);
@@ -136,6 +161,7 @@ public final class FrameCapture {
         int destX = (outWidth - destWidth) / 2;
         int destY = (outHeight - destHeight) / 2;
 
+        clearGlErrors();
         try {
             GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, 1);
             if (scissorWasEnabled) {
@@ -143,34 +169,38 @@ public final class FrameCapture {
             }
             GL11.glColorMask(true, true, true, true);
             GL11.glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+
+            bindFramebuffer(fbo);
+            GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
+            bindReadFramebuffer(sourceFbo);
+            bindDrawFramebuffer(fbo);
             if (useGl30) {
-                GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, fbo);
-                GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
-                GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, sourceFbo);
-                GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, fbo);
                 GL30.glBlitFramebuffer(0, 0, sourceWidth, sourceHeight,
                         destX, destY, destX + destWidth, destY + destHeight,
                         GL11.GL_COLOR_BUFFER_BIT, GL11.GL_LINEAR);
-                GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, sourceFbo);
             } else {
-                EXTFramebufferObject.glBindFramebufferEXT(
-                        EXTFramebufferObject.GL_FRAMEBUFFER_EXT, fbo);
-                GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
-                EXTFramebufferObject.glBindFramebufferEXT(
-                        EXTFramebufferBlit.GL_READ_FRAMEBUFFER_EXT, sourceFbo);
-                EXTFramebufferObject.glBindFramebufferEXT(
-                        EXTFramebufferBlit.GL_DRAW_FRAMEBUFFER_EXT, fbo);
                 EXTFramebufferBlit.glBlitFramebufferEXT(0, 0, sourceWidth, sourceHeight,
                         destX, destY, destX + destWidth, destY + destHeight,
                         GL11.GL_COLOR_BUFFER_BIT, GL11.GL_LINEAR);
-                EXTFramebufferObject.glBindFramebufferEXT(
-                        EXTFramebufferObject.GL_FRAMEBUFFER_EXT, sourceFbo);
             }
+
+            // Read from OUR framebuffer, not the game's.
+            bindFramebuffer(fbo);
+            GL11.glReadBuffer(GL30.GL_COLOR_ATTACHMENT0);
             destination.clear();
             GL11.glReadPixels(0, 0, outWidth, outHeight, GL11.GL_RGBA,
                     GL11.GL_UNSIGNED_BYTE, destination);
+
+            int error = GL11.glGetError();
+            if (error != GL11.GL_NO_ERROR) {
+                throw new IllegalStateException("glReadPixels GL error 0x"
+                        + Integer.toHexString(error));
+            }
             return true;
         } finally {
+            bindReadFramebuffer(previousReadFbo);
+            bindDrawFramebuffer(previousDrawFbo);
+            GL11.glReadBuffer(previousReadBuffer);
             GL11.glClearColor(previousClear.get(0), previousClear.get(1),
                     previousClear.get(2), previousClear.get(3));
             GL11.glColorMask(previousMask.get(0) != 0, previousMask.get(1) != 0,
@@ -182,7 +212,7 @@ public final class FrameCapture {
         }
     }
 
-    private boolean captureNative(int sourceWidth, int sourceHeight,
+    private boolean captureNative(int sourceFbo, int sourceWidth, int sourceHeight,
                                   ByteBuffer destination) {
         if (nativeScratch == null || scratchWidth != sourceWidth
                 || scratchHeight != sourceHeight) {
@@ -190,18 +220,91 @@ public final class FrameCapture {
             scratchWidth = sourceWidth;
             scratchHeight = sourceHeight;
         }
+        boolean canBind = useGl30 || canBlit;
+        int previousReadFbo = canBind ? currentReadBinding() : 0;
+        int previousDrawFbo = canBind ? currentDrawBinding() : 0;
+        int previousReadBuffer = GL11.glGetInteger(GL11.GL_READ_BUFFER);
         int previousAlignment = GL11.glGetInteger(GL11.GL_PACK_ALIGNMENT);
+        clearGlErrors();
         try {
+            if (canBind) {
+                bindReadFramebuffer(sourceFbo);
+                bindDrawFramebuffer(sourceFbo);
+            }
             GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, 1);
             nativeScratch.clear();
             GL11.glReadPixels(0, 0, sourceWidth, sourceHeight, GL11.GL_RGBA,
                     GL11.GL_UNSIGNED_BYTE, nativeScratch);
+            int error = GL11.glGetError();
+            if (error != GL11.GL_NO_ERROR) {
+                throw new IllegalStateException("glReadPixels GL error 0x"
+                        + Integer.toHexString(error));
+            }
         } finally {
+            if (canBind) {
+                bindReadFramebuffer(previousReadFbo);
+                bindDrawFramebuffer(previousDrawFbo);
+                GL11.glReadBuffer(previousReadBuffer);
+            }
             GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, previousAlignment);
         }
         scaleNearest(nativeScratch, sourceWidth, sourceHeight, destination,
                 outWidth, outHeight);
         return true;
+    }
+
+    private void bindFramebuffer(int framebuffer) {
+        if (useGl30) {
+            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, framebuffer);
+        } else {
+            EXTFramebufferObject.glBindFramebufferEXT(
+                    EXTFramebufferObject.GL_FRAMEBUFFER_EXT, framebuffer);
+        }
+    }
+
+    private void bindReadFramebuffer(int framebuffer) {
+        if (useGl30) {
+            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, framebuffer);
+        } else {
+            EXTFramebufferObject.glBindFramebufferEXT(
+                    EXTFramebufferBlit.GL_READ_FRAMEBUFFER_EXT, framebuffer);
+        }
+    }
+
+    private void bindDrawFramebuffer(int framebuffer) {
+        if (useGl30) {
+            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, framebuffer);
+        } else {
+            EXTFramebufferObject.glBindFramebufferEXT(
+                    EXTFramebufferBlit.GL_DRAW_FRAMEBUFFER_EXT, framebuffer);
+        }
+    }
+
+    private int currentReadBinding() {
+        if (useGl30) {
+            return GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
+        }
+        if (canBlit) {
+            return GL11.glGetInteger(EXTFramebufferBlit.GL_READ_FRAMEBUFFER_BINDING_EXT);
+        }
+        return 0;
+    }
+
+    private int currentDrawBinding() {
+        if (useGl30) {
+            return GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
+        }
+        if (canBlit) {
+            return GL11.glGetInteger(EXTFramebufferBlit.GL_DRAW_FRAMEBUFFER_BINDING_EXT);
+        }
+        return 0;
+    }
+
+    private static void clearGlErrors() {
+        //noinspection StatementWithEmptyBody
+        while (GL11.glGetError() != GL11.GL_NO_ERROR) {
+            // drain stale errors so we only see our own
+        }
     }
 
     /** Nearest-neighbour aspect-preserving scale with black letterbox bars. */
@@ -253,6 +356,10 @@ public final class FrameCapture {
 
     public boolean isBlit() {
         return canBlit;
+    }
+
+    public String lastError() {
+        return lastError;
     }
 
     /** Render thread only. */
