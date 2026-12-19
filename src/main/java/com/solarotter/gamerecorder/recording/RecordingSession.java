@@ -346,6 +346,16 @@ public final class RecordingSession {
         return audio != null && audio.isSilentFor(millis);
     }
 
+    /** Human-readable reason shown when the audio source stays silent. */
+    public String audioSilenceHint() {
+        if (eventAudio != null) {
+            return "no Minecraft sound events were captured (quiet scene?) - "
+                    + "see logs/latest.log for the event counts.";
+        }
+        return "route Minecraft's output to the loopback device (BlackHole / Stereo Mix) "
+                + "or pick another device in Settings.";
+    }
+
     /** Valid after finish(): the WAV had no non-zero samples at all. */
     public boolean audioWasSilent() {
         return audioWasSilent;

@@ -221,8 +221,8 @@ public final class RecorderController {
                         message("Recording saved: " + result.getName()
                                 + " (" + Util.formatBytes(result.length()) + ")");
                         if (current.audioWasSilent()) {
-                            message("Warning: the audio track is silent. Route Minecraft's "
-                                    + "output to BlackHole/Stereo Mix (see README).");
+                            message("Warning: the audio track is silent. "
+                                    + current.audioSilenceHint());
                         }
                     } catch (Throwable t) {
                         lastStatus = "Failed: " + t.getMessage();
@@ -276,8 +276,7 @@ public final class RecorderController {
             current.captureFrame();
             if (!audioWarningShown && current.isAudioSilentFor(10000L)) {
                 audioWarningShown = true;
-                message("Audio is silent - route Minecraft's output to the loopback "
-                        + "device (BlackHole / Stereo Mix) or pick another device in Settings.");
+                message("Audio is silent - " + current.audioSilenceHint());
             }
         }
     }

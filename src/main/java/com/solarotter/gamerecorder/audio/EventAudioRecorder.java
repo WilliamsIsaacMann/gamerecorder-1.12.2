@@ -3,6 +3,7 @@ package com.solarotter.gamerecorder.audio;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.audio.ISound;
 import net.minecraft.client.audio.Sound;
+import net.minecraft.client.audio.SoundEventAccessor;
 import net.minecraft.client.audio.SoundHandler;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.SoundCategory;
@@ -27,6 +28,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Game-event audio source. While recording it only snapshots the sound events
@@ -92,6 +94,7 @@ public final class EventAudioRecorder {
     }
 
     private final List<Event> events = new ArrayList<>();
+    private final AtomicLong received = new AtomicLong();
     private final long startNanos;
     private volatile boolean recording = true;
     private volatile boolean sawEvent;
@@ -127,6 +130,7 @@ public final class EventAudioRecorder {
         if (!recording) {
             return;
         }
+        received.incrementAndGet();
         try {
             snapshot(event.getSound());
         } catch (Throwable ignored) {
@@ -140,6 +144,17 @@ public final class EventAudioRecorder {
         }
         Minecraft minecraft = Minecraft.getMinecraft();
         Sound entry = sound.getSound();
+        if (entry == null) {
+            // Most ISounds resolve their Sound lazily through the accessor.
+            try {
+                SoundEventAccessor accessor = sound.createAccessor(
+                        minecraft.getSoundHandler());
+                if (accessor != null) {
+                    entry = accessor.cloneEntry();
+                }
+            } catch (Throwable ignored) {
+            }
+        }
         if (entry == null) {
             return;
         }
@@ -201,6 +216,8 @@ public final class EventAudioRecorder {
             snapshot = new ArrayList<>(events);
             events.clear();
         }
+        LOGGER.info("GameRecorder: event audio - {} sound events received, {} recorded",
+                received.get(), snapshot.size());
         if (snapshot.isEmpty() || durationSeconds <= 0.05) {
             return;
         }
@@ -235,8 +252,11 @@ public final class EventAudioRecorder {
                     event.left, event.right, sound));
         }
         if (scheduled.isEmpty()) {
+            LOGGER.warn("GameRecorder: event audio - no playable sounds after decoding");
             return;
         }
+        LOGGER.info("GameRecorder: event audio - mixing {} sound instances into {}",
+                scheduled.size(), wavFile.getName());
 
         AudioFormat format = new AudioFormat(SAMPLE_RATE, 16, 2, true, false);
         WavWriter writer = new WavWriter(wavFile, format);
